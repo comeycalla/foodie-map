@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍽️</text></svg>" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>foodie·map — Restaurantes recomendados por foodies en España</title>
+    <meta name="description" content="Descubre restaurantes recomendados por foodies e influencers en España. Filtra por ciudad, tipo de cocina y plataforma." />
+    <!-- Prevenir FOUC: dark mode + layout crítico antes del primer paint -->
+    <script>
+      (function () {
+        var t = localStorage.getItem('fm-theme');
+        var dark = t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches);
+        if (dark) document.documentElement.classList.add('dark');
+      })();
+    </script>
+    <style>
+      /* Paneles: en mobile se ocultan fuera de pantalla hasta que cargue el CSS */
+      @media (max-width: 767px) {
+        #filter-panel { position: fixed; bottom: 0; left: 0; width: 100%; height: 80vh; transform: translateY(100%); z-index: 300; }
+      }
+      #detail-panel { transform: translateX(100%); }
+
+      /* Fondo y topbar visibles antes de que cargue Tailwind */
+      body { margin: 0; background: #f8fafc; }
+      html.dark body { background: #020617; }
+
+      #topbar {
+        background: rgba(255,255,255,0.95);
+        border-bottom: 1px solid #e2e8f0;
+        height: 60px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 16px;
+        position: relative;
+        z-index: 200;
+      }
+      html.dark #topbar {
+        background: rgba(2,6,23,0.95);
+        border-bottom-color: #1e293b;
+      }
+      .logo { display: flex; align-items: center; gap: 8px; text-decoration: none; }
+      .logo-icon { font-size: 22px; line-height: 1; }
+      .logo-text { color: #0f172a; font-size: 1.15rem; font-weight: 700; letter-spacing: -0.01em; }
+      html.dark .logo-text { color: #f8fafc; }
+      .logo-dot { color: #f59e0b; }
+
+      /* Ocultar icono de tema incorrecto antes de que cargue el CSS */
+      html:not(.dark) .theme-icon-dark { display: none; }
+      html.dark .theme-icon-light { display: none; }
+      html.dark .theme-icon-dark { display: inline; }
+    </style>
+    <script type="module" crossorigin src="/foodie-map/assets/index-ny4HwnG7.js"></script>
+    <link rel="stylesheet" crossorigin href="/foodie-map/assets/index-B33MyaGq.css">
+  </head>
+  <body class="h-screen overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white">
+    <div id="app" class="flex flex-col h-screen">
+
+      <!-- Topbar -->
+      <header id="topbar" class="h-[60px] flex-none flex items-center justify-between px-4 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 z-[200] shadow-sm">
+        <a class="logo" href="#" aria-label="foodie·map inicio">
+          <span class="logo-icon">🍽️</span>
+          <span class="logo-text">foodie<span class="logo-dot">·</span>map</span>
+        </a>
+        <div class="flex items-center gap-3">
+          <!-- Contador de restaurantes -->
+          <div class="hidden md:flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40">
+            <span class="text-2xl font-bold text-amber-600 dark:text-amber-400" id="topbar-count">—</span>
+            <span class="text-xs font-medium text-amber-700 dark:text-amber-300 uppercase tracking-wide">restaurantes</span>
+          </div>
+
+          <!-- Botón filtros: solo visible en mobile -->
+          <button
+            id="filter-toggle"
+            class="md:hidden flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-sm font-medium cursor-pointer"
+            aria-label="Abrir filtros"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="11" y1="18" x2="13" y2="18"/></svg>
+            <span>Filtros</span>
+          </button>
+          <button
+            id="theme-toggle"
+            class="flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-base"
+            aria-label="Cambiar tema"
+          >
+            <span class="theme-icon-light">☀️</span>
+            <span class="theme-icon-dark hidden">🌙</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Content row: sidebar + map -->
+      <div class="flex flex-1 min-h-0">
+
+        <!-- Filter Sidebar (siempre visible en desktop, bottom sheet en mobile) -->
+        <aside
+          id="filter-panel"
+          class="w-[300px] flex-none flex flex-col bg-white dark:bg-slate-950 border-r border-slate-200 dark:border-slate-800 overflow-hidden"
+          aria-label="Panel de filtros"
+        >
+          <div class="flex items-center justify-between px-5 pt-5 pb-4 border-b border-slate-200 dark:border-slate-800 flex-none">
+            <h2 class="text-base font-bold tracking-tight">Filtros</h2>
+            <!-- Botón cerrar: solo visible en mobile -->
+            <button
+              id="filter-close"
+              class="md:hidden flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-white transition-colors cursor-pointer"
+              aria-label="Cerrar filtros"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+
+          <div class="flex-1 overflow-y-auto px-5 py-4 flex flex-col gap-5 scrollbar-thin">
+            <!-- Search -->
+            <div class="flex flex-col gap-2">
+              <label for="search-input" class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-[0.6px]">Buscar</label>
+              <div class="relative">
+                <svg class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 pointer-events-none" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input
+                  type="search"
+                  id="search-input"
+                  placeholder="Restaurante, ciudad…"
+                  autocomplete="off"
+                  class="w-full pl-8 pr-3 py-2 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all"
+                />
+              </div>
+            </div>
+
+            <!-- Zona / Radio -->
+            <div class="flex flex-col gap-2">
+              <label class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-[0.6px]">Zona</label>
+              <div class="flex gap-1.5">
+                <div class="relative flex-1">
+                  <svg class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 pointer-events-none" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                  <input
+                    type="text"
+                    id="location-input"
+                    placeholder="Dirección o ciudad…"
+                    autocomplete="off"
+                    class="w-full pl-7 pr-3 py-2 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all"
+                  />
+                </div>
+                <button
+                  id="location-gps-btn"
+                  class="flex items-center justify-center w-9 h-9 flex-none rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 hover:border-amber-300 dark:hover:border-amber-700 hover:text-amber-500 transition-colors cursor-pointer"
+                  aria-label="Usar mi ubicación GPS"
+                  title="Usar mi ubicación"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+                </button>
+              </div>
+              <!-- Estado activo de ubicación -->
+              <div id="location-active">
+                <div class="flex items-center gap-2 px-3 py-2 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40 rounded-lg">
+                  <svg class="text-amber-500 flex-none" xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+                  <span id="location-label" class="text-[12px] font-medium text-amber-700 dark:text-amber-300 flex-1 min-w-0 truncate"></span>
+                  <button id="location-clear-btn" class="text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 text-xl leading-none cursor-pointer flex-none" aria-label="Eliminar zona">×</button>
+                </div>
+                <div class="flex flex-wrap gap-1.5 mt-2" id="radius-filter">
+                  <button class="chip" data-km="2">2 km</button>
+                  <button class="chip" data-km="5">5 km</button>
+                  <button class="chip active" data-km="10">10 km</button>
+                  <button class="chip" data-km="25">25 km</button>
+                  <button class="chip" data-km="50">50 km</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Platform -->
+            <div class="flex flex-col gap-2">
+              <label class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-[0.6px]">Plataforma</label>
+              <div class="flex flex-wrap gap-1.5" id="platform-filter">
+                <button class="chip active" data-value="all">Todos</button>
+                <button class="chip" data-value="tiktok">TikTok</button>
+                <button class="chip" data-value="youtube">YouTube</button>
+                <button class="chip" data-value="instagram">Instagram</button>
+              </div>
+            </div>
+
+            <!-- Cuisine (expandible) -->
+            <div class="flex flex-col gap-2">
+              <button
+                id="cuisine-toggle"
+                class="flex items-center justify-between w-full text-left text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-[0.6px] hover:text-slate-700 dark:hover:text-slate-300 transition-colors py-1"
+              >
+                <span>Tipo de cocina</span>
+                <svg class="w-4 h-4 transition-transform" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+              <div id="cuisine-filter" class="flex flex-wrap gap-1.5 max-h-0 overflow-hidden transition-all duration-300"></div>
+            </div>
+
+            <!-- Influencer -->
+            <div class="flex flex-col gap-2">
+              <label class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-[0.6px]">Foodie / Influencer</label>
+              <div class="flex flex-col gap-0.5" id="influencer-filter"></div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 flex-none">
+            <span id="results-count" class="text-sm font-semibold text-slate-500 dark:text-slate-400">— restaurantes</span>
+            <button id="clear-filters" class="text-sm font-medium text-amber-500 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer">
+              Limpiar
+            </button>
+          </div>
+        </aside>
+
+        <!-- Map area -->
+        <div class="flex-1 relative overflow-hidden min-w-0">
+          <div id="map" class="absolute inset-0 z-0"></div>
+
+          <!-- Detail Panel -->
+          <section
+            id="detail-panel"
+            class="absolute top-0 right-0 w-[360px] h-full bg-white/[0.97] dark:bg-slate-950/[0.97] backdrop-blur-xl border-l border-slate-200 dark:border-slate-800 z-[100] flex flex-col overflow-y-auto shadow-2xl"
+            aria-label="Detalle del restaurante"
+          >
+            <button
+              id="detail-close"
+              class="absolute top-4 right-4 z-10 flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-white transition-colors cursor-pointer backdrop-blur-sm"
+              aria-label="Cerrar"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+            <div id="detail-content"></div>
+          </section>
+        </div>
+
+      </div><!-- /content row -->
+    </div>
+  </body>
+</html>
